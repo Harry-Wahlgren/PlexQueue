@@ -1,0 +1,16 @@
+{
+  "name": "plexqueue",
+  "version": "1.0.0",
+  "description": "Lightweight, zero-friction media request app for Plex, Radarr, and Sonarr",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "demo": "DEMO_MODE=true node src/server.js",
+    "test": "node --test test/*.test.js"
+  }
+}

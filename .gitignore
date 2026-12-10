@@ -1,0 +1,12 @@
+# Local database & runtime secrets (NEVER commit!)
+data/
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.local
+
+# Dependencies & OS/editor files
+node_modules/
+.DS_Store
+*.log

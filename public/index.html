@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PlexQueue — Media Requests</title>
+  <link rel="stylesheet" href="/styles.css?v=4" />
+</head>
+<body>
+  <!-- Guest Passcode Gate (shown only when passcode is enabled and not unlocked) -->
+  <div id="guest-gate" class="gate hidden">
+    <div class="gate-card">
+      <div class="brand-mark large">
+        <span class="brand-icon">▶</span>
+        <span class="brand-title" data-app-title>PlexQueue</span>
+      </div>
+      <p class="gate-sub">Enter the shared passcode to browse Plex and request movies or TV shows.</p>
+      <form id="guest-gate-form" class="stack-md">
+        <input
+          type="password"
+          id="guest-passcode-input"
+          class="input input-lg"
+          placeholder="Shared passcode"
+          autocomplete="current-password"
+          required
+        />
+        <div id="guest-gate-error" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-lg btn-block">Continue</button>
+      </form>
+      <button type="button" id="gate-admin-btn" class="link-btn">Sign in as Admin</button>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <div class="topbar-left">
+          <a href="#" class="brand-mark" id="brand-home">
+            <span class="brand-icon">▶</span>
+            <span class="brand-title" data-app-title>PlexQueue</span>
+          </a>
+          <span id="demo-pill" class="pill pill-demo hidden" title="Showing sample data">Demo Mode</span>
+        </div>
+
+        <nav class="tabs" role="tablist" aria-label="Primary navigation">
+          <button class="tab active" data-tab="discover" role="tab" aria-selected="true">
+            <span>Request</span>
+          </button>
+          <button class="tab" data-tab="library" role="tab" aria-selected="false">
+            <span>On Plex</span>
+            <span id="library-count-badge" class="tab-badge hidden">0</span>
+          </button>
+          <button class="tab" data-tab="requests" role="tab" aria-selected="false">
+            <span>Queue</span>
+            <span id="pending-count-badge" class="tab-badge hidden">0</span>
+          </button>
+          <button class="tab" data-tab="downloads" role="tab" aria-selected="false">
+            <span>Downloads</span>
+            <span id="downloads-count-badge" class="tab-badge tab-badge-blue hidden">0</span>
+          </button>
+          <button class="tab hidden" id="settings-tab-btn" data-tab="settings" role="tab" aria-selected="false">
+            <span>Settings</span>
+          </button>
+        </nav>
+
+        <div class="topbar-right">
+          <button id="guest-name-chip" class="chip-btn hidden" title="Change your display name">
+            <span class="chip-dot"></span>
+            <span id="guest-name-label">Guest</span>
+          </button>
+          <button id="admin-toggle-btn" class="btn btn-ghost btn-sm">Admin</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container main-content">
+      <!-- First-run banner when nothing is configured -->
+      <section id="setup-banner" class="banner hidden">
+        <div class="banner-body">
+          <h2>Connect your media stack</h2>
+          <p>
+            Link <strong>Radarr</strong> and <strong>Sonarr</strong> for instant search &amp; one-click approvals, and <strong>Plex</strong> to show what's already available to watch.
+          </p>
+        </div>
+        <div class="banner-actions">
+          <button id="banner-setup-btn" class="btn btn-primary">Open Settings</button>
+          <button id="banner-demo-btn" class="btn btn-secondary">Try Demo Mode</button>
+        </div>
+      </section>
+
+      <!-- TAB 1: DISCOVER / SEARCH & REQUEST -->
+      <section id="tab-discover" class="tab-panel active">
+        <div class="hero-search">
+          <h1>What do you want to watch?</h1>
+          <p class="subtitle">Search any movie or TV show. If it's not on Plex yet, request it in one click.</p>
+          <form id="search-form" class="search-bar">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="m21 21-4.3-4.3"></path>
+            </svg>
+            <input
+              type="search"
+              id="search-input"
+              class="search-input"
+              placeholder="Search movies &amp; TV shows (e.g. Dune, The Bear, Shogun)..."
+              autocomplete="off"
+            />
+            <button type="submit" class="btn btn-primary search-submit">Search</button>
+          </form>
+
+          <div class="filter-row">
+            <div class="segmented" id="search-type-filter">
+              <button type="button" class="seg-btn active" data-type="all">All</button>
+              <button type="button" class="seg-btn" data-type="movie">Movies</button>
+              <button type="button" class="seg-btn" data-type="tv">TV Shows</button>
+            </div>
+            <div id="search-status-text" class="muted-text"></div>
+          </div>
+        </div>
+
+        <div id="search-warnings" class="alert alert-warn hidden"></div>
+        <div id="search-results" class="poster-grid"></div>
+        <div id="search-empty" class="empty-state hidden">
+          <div class="empty-icon">🎬</div>
+          <h3 id="search-empty-title">Start typing to search</h3>
+          <p id="search-empty-sub">Results come straight from Radarr &amp; Sonarr and check your Plex library automatically.</p>
+        </div>
+      </section>
+
+      <!-- TAB 2: ON PLEX LIBRARY -->
+      <section id="tab-library" class="tab-panel hidden">
+        <div class="section-header">
+          <div>
+            <h2 id="library-heading">Currently on Plex</h2>
+            <p id="library-subheading" class="muted-text">Browse movies and shows ready to stream right now.</p>
+          </div>
+          <div class="header-actions">
+            <button id="library-refresh-btn" class="btn btn-secondary btn-sm">Refresh</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div id="library-sections" class="pill-group"></div>
+          <div class="toolbar-right">
+            <input
+              type="search"
+              id="library-filter-input"
+              class="input input-sm"
+              placeholder="Filter library..."
+            />
+            <select id="library-sort-select" class="input input-sm">
+              <option value="added">Recently Added</option>
+              <option value="title">Title (A–Z)</option>
+              <option value="year">Newest Year</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="library-grid" class="poster-grid"></div>
+        <div id="library-empty" class="empty-state hidden">
+          <div class="empty-icon">📺</div>
+          <h3 id="library-empty-title">No library items yet</h3>
+          <p id="library-empty-sub">Connect Plex (or Radarr/Sonarr) in Admin Settings to display what's available.</p>
+        </div>
+      </section>
+
+      <!-- TAB 3: REQUESTS QUEUE -->
+      <section id="tab-requests" class="tab-panel hidden">
+        <div class="section-header">
+          <div>
+            <h2>Request Queue</h2>
+            <p class="muted-text">Track requested movies &amp; shows, or upvote ones you want too.</p>
+          </div>
+          <div class="header-actions">
+            <button id="sync-now-btn" class="btn btn-secondary btn-sm hidden">Sync with Plex</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="pill-group" id="request-status-tabs">
+            <button class="filter-pill active" data-status="pending">Pending</button>
+            <button class="filter-pill" data-status="approved">Approved</button>
+            <button class="filter-pill" data-status="available">Available</button>
+            <button class="filter-pill" data-status="denied">Denied</button>
+            <button class="filter-pill" data-status="all">All</button>
+          </div>
+        </div>
+
+        <div id="requests-list" class="requests-list"></div>
+        <div id="requests-empty" class="empty-state hidden">
+          <div class="empty-icon">✨</div>
+          <h3>Nothing here right now</h3>
+          <p>Use the Request tab to search and submit a movie or TV show.</p>
+        </div>
+      </section>
+
+      <!-- TAB 4: ACTIVE DOWNLOADS (RADARR & SONARR) -->
+      <section id="tab-downloads" class="tab-panel hidden">
+        <div class="section-header">
+          <div>
+            <h2>Currently Downloading</h2>
+            <p id="downloads-subheading" class="muted-text">Live download activity from Radarr &amp; Sonarr (auto-refreshes every 10s).</p>
+          </div>
+          <div class="header-actions">
+            <button id="downloads-refresh-btn" class="btn btn-secondary btn-sm">Refresh</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="pill-group" id="downloads-type-filter">
+            <button class="filter-pill active" data-type="all">All</button>
+            <button class="filter-pill" data-type="movie">Movies (Radarr)</button>
+            <button class="filter-pill" data-type="tv">TV Shows (Sonarr)</button>
+          </div>
+          <span id="downloads-updated-at" class="muted-text"></span>
+        </div>
+
+        <div id="downloads-warnings" class="alert alert-warn hidden"></div>
+        <div id="downloads-list" class="downloads-list"></div>
+        <div id="downloads-empty" class="empty-state hidden">
+          <div class="empty-icon">⬇️</div>
+          <h3 id="downloads-empty-title">Nothing downloading right now</h3>
+          <p id="downloads-empty-sub">Active downloads from Radarr and Sonarr will show up here automatically.</p>
+        </div>
+      </section>
+
+      <!-- TAB 5: ADMIN SETTINGS -->
+      <section id="tab-settings" class="tab-panel hidden">
+        <div class="section-header">
+          <div>
+            <h2>Admin Settings</h2>
+            <p class="muted-text">Configure Plex, Radarr, Sonarr, and access controls. Secrets stay on the server.</p>
+          </div>
+          <div class="header-actions">
+            <button id="save-settings-btn" class="btn btn-primary">Save Settings</button>
+          </div>
+        </div>
+
+        <form id="settings-form" class="settings-grid">
+          <!-- General & Access -->
+          <div class="card">
+            <div class="card-header">
+              <h3>General &amp; Access</h3>
+            </div>
+            <div class="form-grid">
+              <label class="field">
+                <span>App Title</span>
+                <input type="text" id="set-appTitle" class="input" placeholder="PlexQueue" />
+              </label>
+              <label class="field">
+                <span>Shared Guest Passcode <em class="muted-text">(optional — leave blank for open access)</em></span>
+                <input type="text" id="set-guestPasscode" class="input" placeholder="Leave blank for no passcode" />
+              </label>
+              <label class="field">
+                <span>Change Admin PIN <em class="muted-text">(leave blank to keep current)</em></span>
+                <input type="password" id="set-adminPin" class="input" placeholder="New Admin PIN" autocomplete="new-password" />
+              </label>
+              <div class="toggle-list">
+                <label class="toggle-row">
+                  <input type="checkbox" id="set-autoApprove" />
+                  <div>
+                    <strong>Auto-approve requests</strong>
+                    <div class="muted-text">Immediately send new requests to Radarr/Sonarr without manual approval.</div>
+                  </div>
+                </label>
+                <label class="toggle-row">
+                  <input type="checkbox" id="set-demoMode" />
+                  <div>
+                    <strong>Demo Mode</strong>
+                    <div class="muted-text">Use sample movies/TV shows when Radarr/Sonarr/Plex aren't configured.</div>
+                  </div>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Plex -->
+          <div class="card">
+            <div class="card-header">
+              <h3>Plex Media Server</h3>
+              <button type="button" class="btn btn-secondary btn-sm" id="test-plex-btn">Test Connection</button>
+            </div>
+            <div class="form-grid">
+              <label class="field">
+                <span>Plex URL</span>
+                <input type="url" id="set-plexUrl" class="input" placeholder="http://192.168.1.50:32400" />
+              </label>
+              <label class="field">
+                <span>Plex Token (X-Plex-Token)</span>
+                <input type="password" id="set-plexToken" class="input" placeholder="Paste your Plex token" autocomplete="off" />
+              </label>
+              <div id="test-plex-result" class="test-result hidden"></div>
+            </div>
+          </div>
+
+          <!-- Radarr -->
+          <div class="card">
+            <div class="card-header">
+              <h3>Radarr (Movies)</h3>
+              <button type="button" class="btn btn-secondary btn-sm" id="test-radarr-btn">Test &amp; Load Profiles</button>
+            </div>
+            <div class="form-grid">
+              <label class="field">
+                <span>Radarr URL</span>
+                <input type="url" id="set-radarrUrl" class="input" placeholder="http://radarr:7878" />
+              </label>
+              <label class="field">
+                <span>Radarr API Key</span>
+                <input type="password" id="set-radarrApiKey" class="input" placeholder="Settings → General → API Key" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>Default Root Folder</span>
+                <select id="set-radarrRootFolder" class="input">
+                  <option value="">Auto (first available)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Default Quality Profile</span>
+                <select id="set-radarrQualityProfileId" class="input">
+                  <option value="">Auto (first available)</option>
+                </select>
+              </label>
+              <div id="test-radarr-result" class="test-result hidden"></div>
+            </div>
+          </div>
+
+          <!-- Sonarr -->
+          <div class="card">
+            <div class="card-header">
+              <h3>Sonarr (TV Shows)</h3>
+              <button type="button" class="btn btn-secondary btn-sm" id="test-sonarr-btn">Test &amp; Load Profiles</button>
+            </div>
+            <div class="form-grid">
+              <label class="field">
+                <span>Sonarr URL</span>
+                <input type="url" id="set-sonarrUrl" class="input" placeholder="http://sonarr:8989" />
+              </label>
+              <label class="field">
+                <span>Sonarr API Key</span>
+                <input type="password" id="set-sonarrApiKey" class="input" placeholder="Settings → General → API Key" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>Default Root Folder</span>
+                <select id="set-sonarrRootFolder" class="input">
+                  <option value="">Auto (first available)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Default Quality Profile</span>
+                <select id="set-sonarrQualityProfileId" class="input">
+                  <option value="">Auto (first available)</option>
+                </select>
+              </label>
+              <div id="test-sonarr-result" class="test-result hidden"></div>
+            </div>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <!-- Request Submit Modal -->
+  <div id="request-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <button type="button" class="modal-close" data-close-modal>&times;</button>
+      <div class="modal-media-head">
+        <img id="req-modal-poster" class="modal-poster" alt="" />
+        <div>
+          <span id="req-modal-type" class="badge badge-neutral">MOVIE</span>
+          <h3 id="req-modal-title">Title</h3>
+          <p id="req-modal-meta" class="muted-text"></p>
+          <p id="req-modal-overview" class="modal-overview"></p>
+        </div>
+      </div>
+
+      <form id="request-submit-form" class="stack-md">
+        <div id="req-seasons-block" class="hidden">
+          <span class="field-label">Seasons</span>
+          <div class="seasons-picker">
+            <button type="button" id="seasons-all-btn" class="season-chip active">All Seasons</button>
+            <div id="seasons-chips" class="season-chips-list"></div>
+          </div>
+        </div>
+
+        <label class="field">
+          <span>Your Name</span>
+          <input type="text" id="req-name-input" class="input" placeholder="e.g. Alex" maxlength="60" required />
+        </label>
+
+        <label class="field">
+          <span>Note <em class="muted-text">(optional)</em></span>
+          <input type="text" id="req-note-input" class="input" placeholder="e.g. 4K if available, or for Friday movie night" maxlength="200" />
+        </label>
+
+        <div id="req-modal-error" class="form-error hidden"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+          <button type="submit" id="req-submit-btn" class="btn btn-primary">Submit Request</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin PIN Modal -->
+  <div id="admin-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-sm">
+      <button type="button" class="modal-close" data-close-modal>&times;</button>
+      <h3>Admin Access</h3>
+      <p class="muted-text">Enter your Admin PIN to approve requests and manage Plex/Radarr/Sonarr settings.</p>
+      <form id="admin-login-form" class="stack-md">
+        <input
+          type="password"
+          id="admin-pin-input"
+          class="input input-lg"
+          placeholder="Admin PIN (default: 1234)"
+          autocomplete="current-password"
+          required
+        />
+        <div id="admin-login-error" class="form-error hidden"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+          <button type="submit" class="btn btn-primary">Unlock Admin</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Approve Options Modal (choose Quality Profile / Root Folder if desired) -->
+  <div id="approve-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-sm">
+      <button type="button" class="modal-close" data-close-modal>&times;</button>
+      <h3 id="approve-modal-title">Approve Request</h3>
+      <p id="approve-modal-sub" class="muted-text"></p>
+      <form id="approve-form" class="stack-md">
+        <label class="field">
+          <span>Root Folder</span>
+          <select id="approve-root-folder" class="input"></select>
+        </label>
+        <label class="field">
+          <span>Quality Profile</span>
+          <select id="approve-quality-profile" class="input"></select>
+        </label>
+        <label class="field">
+          <span>Admin Note <em class="muted-text">(optional)</em></span>
+          <input type="text" id="approve-admin-note" class="input" placeholder="e.g. Grabbing 4K release" maxlength="200" />
+        </label>
+        <div id="approve-error" class="form-error hidden"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+          <button type="submit" id="approve-confirm-btn" class="btn btn-primary">Approve &amp; Send</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- On Plex Media Details Modal -->
+  <div id="details-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-lg">
+      <button type="button" class="modal-close" data-close-modal>&times;</button>
+      <div class="details-head">
+        <img id="details-poster" class="details-poster" alt="" />
+        <div class="details-head-info">
+          <div class="details-badges">
+            <span id="details-section-badge" class="badge badge-neutral">MOVIE</span>
+            <span class="badge badge-plex">✓ On Plex</span>
+            <span id="details-content-rating" class="badge badge-neutral hidden"></span>
+          </div>
+          <h3 id="details-title">Title</h3>
+          <p id="details-tagline" class="details-tagline hidden"></p>
+          <div id="details-meta-pills" class="details-meta-pills"></div>
+          <div id="details-genres" class="details-genres"></div>
+        </div>
+      </div>
+
+      <div id="details-summary-wrap" class="details-section">
+        <p id="details-summary" class="details-summary"></p>
+      </div>
+
+      <div id="details-credits" class="details-credits hidden"></div>
+
+      <!-- TV Show Season Breakdown & Request Missing Seasons -->
+      <div id="details-tv-section" class="details-tv-box hidden">
+        <div class="details-tv-header">
+          <strong>Seasons</strong>
+          <span id="details-tv-status" class="muted-text">Checking Sonarr for all seasons...</span>
+        </div>
+        <div id="details-tv-seasons" class="season-chips-list"></div>
+        <div id="details-tv-actions" class="details-tv-actions"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" data-close-modal>Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="/app.js?v=4"></script>
+</body>
+</html>
