@@ -99,10 +99,12 @@ function updateGuestChip() {
 
 function openModal(id) {
   $(id).classList.remove('hidden');
+  document.body.classList.add('modal-open');
 }
 
 function closeAllModals() {
   $$('.modal-backdrop').forEach((m) => m.classList.add('hidden'));
+  document.body.classList.remove('modal-open');
 }
 
 // ---------- Bootstrap & Auth ----------
@@ -1670,3 +1672,9 @@ function initEvents() {
 
 initEvents();
 loadBootstrap().catch((err) => toast(err.message, 'error'));
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
