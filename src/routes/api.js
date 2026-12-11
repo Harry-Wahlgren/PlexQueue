@@ -1,8 +1,12 @@
 import {
   ADMIN_COOKIE,
   GUEST_COOKIE,
+  checkAuthRateLimit,
+  clearAuthFailures,
   getAuthState,
   hashShort,
+  isHttpsRequest,
+  recordAuthFailure,
   safeCompare,
   serializeCookie,
   signToken,
@@ -25,6 +29,9 @@ export function sendJson(res, status, data, extraHeaders = {}) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'same-origin',
     ...extraHeaders,
   });
   res.end(body);
@@ -173,13 +180,24 @@ export async function handleApiRequest(req, res, urlObj, store) {
 
   // Guest passcode login
   if (method === 'POST' && pathname === '/api/auth/guest') {
+    const limit = checkAuthRateLimit(req, 'guest');
+    if (limit.blocked) {
+      return sendJson(
+        res,
+        429,
+        { error: `Too many failed attempts. Try again in ${Math.ceil(limit.retryAfterSec / 60)} min.` },
+        { 'Retry-After': String(limit.retryAfterSec) }
+      );
+    }
     const body = await readJsonBody(req);
     if (!settings.guestPasscode) {
       return sendJson(res, 200, { ok: true });
     }
     if (!safeCompare(String(body.passcode || '').trim(), settings.guestPasscode)) {
+      recordAuthFailure(req, 'guest');
       return sendJson(res, 401, { error: 'Incorrect passcode' });
     }
+    clearAuthFailures(req, 'guest');
     const secret = store.getSessionSecret();
     const token = signToken(
       {
@@ -193,16 +211,32 @@ export async function handleApiRequest(req, res, urlObj, store) {
       res,
       200,
       { ok: true },
-      { 'Set-Cookie': serializeCookie(GUEST_COOKIE, token, { maxAge: 60 * 60 * 24 * 60 }) }
+      {
+        'Set-Cookie': serializeCookie(GUEST_COOKIE, token, {
+          maxAge: 60 * 60 * 24 * 60,
+          secure: isHttpsRequest(req),
+        }),
+      }
     );
   }
 
   // Admin PIN login
   if (method === 'POST' && pathname === '/api/auth/admin') {
+    const limit = checkAuthRateLimit(req, 'admin');
+    if (limit.blocked) {
+      return sendJson(
+        res,
+        429,
+        { error: `Too many failed attempts. Try again in ${Math.ceil(limit.retryAfterSec / 60)} min.` },
+        { 'Retry-After': String(limit.retryAfterSec) }
+      );
+    }
     const body = await readJsonBody(req);
     if (!safeCompare(String(body.pin || '').trim(), settings.adminPin)) {
+      recordAuthFailure(req, 'admin');
       return sendJson(res, 401, { error: 'Incorrect Admin PIN' });
     }
+    clearAuthFailures(req, 'admin');
     const secret = store.getSessionSecret();
     const token = signToken(
       {
@@ -216,16 +250,22 @@ export async function handleApiRequest(req, res, urlObj, store) {
       res,
       200,
       { ok: true },
-      { 'Set-Cookie': serializeCookie(ADMIN_COOKIE, token, { maxAge: 60 * 60 * 24 * 14 }) }
+      {
+        'Set-Cookie': serializeCookie(ADMIN_COOKIE, token, {
+          maxAge: 60 * 60 * 24 * 14,
+          secure: isHttpsRequest(req),
+        }),
+      }
     );
   }
 
   // Logout
   if (method === 'POST' && pathname === '/api/auth/logout') {
     const body = await readJsonBody(req);
-    const cookies = [serializeCookie(ADMIN_COOKIE, '', { maxAge: 0 })];
+    const secure = isHttpsRequest(req);
+    const cookies = [serializeCookie(ADMIN_COOKIE, '', { maxAge: 0, secure })];
     if (body.all) {
-      cookies.push(serializeCookie(GUEST_COOKIE, '', { maxAge: 0 }));
+      cookies.push(serializeCookie(GUEST_COOKIE, '', { maxAge: 0, secure }));
     }
     return sendJson(res, 200, { ok: true }, { 'Set-Cookie': cookies });
   }
@@ -477,6 +517,7 @@ export async function handleApiRequest(req, res, urlObj, store) {
       );
       extraHeaders['Set-Cookie'] = serializeCookie(ADMIN_COOKIE, token, {
         maxAge: 60 * 60 * 24 * 14,
+        secure: isHttpsRequest(req),
       });
     }
 

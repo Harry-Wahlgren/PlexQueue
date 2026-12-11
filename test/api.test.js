@@ -778,3 +778,92 @@ test('active downloads merges Radarr & Sonarr queues and collapses Sonarr season
     await mockSonarr.close();
   }
 });
+
+test('Cloudflare HTTPS cookies, security headers, and auth rate limiting', async () => {
+  const { resetRateLimits } = await import('../src/auth.js');
+  resetRateLimits();
+
+  const app = createApp({
+    port: 0,
+    host: '127.0.0.1',
+    dataDir: ':memory:',
+    dbPath: ':memory:',
+    sessionSecret: 'test-secret-4',
+    demoMode: false,
+    defaults: {
+      appTitle: 'TestPlex',
+      adminPin: 'super-secret-pin',
+      guestPasscode: '',
+      autoApprove: false,
+      plexUrl: '',
+      plexToken: '',
+      radarrUrl: '',
+      radarrApiKey: '',
+      radarrRootFolder: '',
+      radarrQualityProfileId: null,
+      sonarrUrl: '',
+      sonarrApiKey: '',
+      sonarrRootFolder: '',
+      sonarrQualityProfileId: null,
+    },
+  });
+
+  const addr = await app.listen(0, '127.0.0.1');
+  const base = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    // 1. Security headers + Secure cookie behind Cloudflare HTTPS
+    const okLogin = await fetch(`${base}/api/auth/admin`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Forwarded-Proto': 'https',
+        'CF-Connecting-IP': '203.0.113.10',
+      },
+      body: JSON.stringify({ pin: 'super-secret-pin' }),
+    });
+    assert.equal(okLogin.status, 200);
+    assert.equal(okLogin.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(okLogin.headers.get('x-frame-options'), 'DENY');
+    const rawCookies = okLogin.headers.getSetCookie();
+    assert.ok(rawCookies.some((c) => c.includes('pq_admin=') && c.includes('Secure')));
+
+    // 2. Rate limiting triggers 429 after 8 bad attempts from one IP
+    for (let i = 0; i < 8; i++) {
+      const bad = await fetch(`${base}/api/auth/admin`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': '198.51.100.42',
+        },
+        body: JSON.stringify({ pin: 'wrong' }),
+      });
+      assert.equal(bad.status, 401);
+    }
+
+    const blocked = await fetch(`${base}/api/auth/admin`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'CF-Connecting-IP': '198.51.100.42',
+      },
+      body: JSON.stringify({ pin: 'super-secret-pin' }),
+    });
+    assert.equal(blocked.status, 429);
+    assert.ok(Number(blocked.headers.get('retry-after')) > 0);
+
+    // Different IP is still allowed
+    const otherIp = await fetch(`${base}/api/auth/admin`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'CF-Connecting-IP': '203.0.113.99',
+      },
+      body: JSON.stringify({ pin: 'super-secret-pin' }),
+    });
+    assert.equal(otherIp.status, 200);
+  } finally {
+    resetRateLimits();
+    await app.close();
+  }
+});

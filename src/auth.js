@@ -53,11 +53,80 @@ export function parseCookies(cookieHeader) {
   return cookies;
 }
 
-export function serializeCookie(name, value, { maxAge = 60 * 60 * 24 * 30, httpOnly = true, path = '/' } = {}) {
+export function isHttpsRequest(req) {
+  if (req.socket?.encrypted) return true;
+  const proto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+  if (proto.split(',')[0].trim() === 'https') return true;
+  const cfVisitor = String(req.headers['cf-visitor'] || '');
+  if (cfVisitor.includes('"https"')) return true;
+  return false;
+}
+
+export function getClientIp(req) {
+  const cfIp = req.headers['cf-connecting-ip'];
+  if (cfIp) return String(cfIp).trim();
+  const xff = req.headers['x-forwarded-for'];
+  if (xff) return String(xff).split(',')[0].trim();
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+export function serializeCookie(
+  name,
+  value,
+  { maxAge = 60 * 60 * 24 * 30, httpOnly = true, secure = false, path = '/' } = {}
+) {
   const parts = [`${name}=${encodeURIComponent(value)}`, `Path=${path}`, 'SameSite=Lax'];
   if (maxAge !== undefined) parts.push(`Max-Age=${maxAge}`);
   if (httpOnly) parts.push('HttpOnly');
+  if (secure) parts.push('Secure');
   return parts.join('; ');
+}
+
+const AUTH_WINDOW_MS = 15 * 60 * 1000;
+const AUTH_MAX_FAILURES = 8;
+const failureBuckets = new Map();
+
+export function resetRateLimits() {
+  failureBuckets.clear();
+}
+
+export function checkAuthRateLimit(req, scope) {
+  const key = `${scope}:${getClientIp(req)}`;
+  const now = Date.now();
+  const entry = failureBuckets.get(key);
+  if (!entry) return { blocked: false, retryAfterSec: 0 };
+
+  const recent = entry.filter((ts) => now - ts < AUTH_WINDOW_MS);
+  if (recent.length === 0) {
+    failureBuckets.delete(key);
+    return { blocked: false, retryAfterSec: 0 };
+  }
+  failureBuckets.set(key, recent);
+
+  if (recent.length >= AUTH_MAX_FAILURES) {
+    const oldest = recent[0];
+    const retryAfterSec = Math.max(1, Math.ceil((AUTH_WINDOW_MS - (now - oldest)) / 1000));
+    return { blocked: true, retryAfterSec };
+  }
+  return { blocked: false, retryAfterSec: 0 };
+}
+
+export function recordAuthFailure(req, scope) {
+  const key = `${scope}:${getClientIp(req)}`;
+  const now = Date.now();
+  const recent = (failureBuckets.get(key) || []).filter((ts) => now - ts < AUTH_WINDOW_MS);
+  recent.push(now);
+  failureBuckets.set(key, recent);
+  // Prevent unbounded growth under heavy bot scans
+  if (failureBuckets.size > 2000) {
+    for (const [k, list] of failureBuckets) {
+      if (list.every((ts) => now - ts >= AUTH_WINDOW_MS)) failureBuckets.delete(k);
+    }
+  }
+}
+
+export function clearAuthFailures(req, scope) {
+  failureBuckets.delete(`${scope}:${getClientIp(req)}`);
 }
 
 export function getAuthState(req, store) {

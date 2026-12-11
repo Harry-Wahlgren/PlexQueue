@@ -30,5 +30,21 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
+  # Optional Cloudflare Tunnel sidecar (zero open ports, automatic HTTPS).
+  # Enable by setting COMPOSE_PROFILES=tunnel and CLOUDFLARE_TUNNEL_TOKEN=... in .env,
+  # or run: docker compose --profile tunnel up -d --build
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: plexqueue-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    depends_on:
+      plexqueue:
+        condition: service_healthy
+    profiles:
+      - tunnel
+
 volumes:
   plexqueue_data:

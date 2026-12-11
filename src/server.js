@@ -52,6 +52,9 @@ function serveStatic(req, res, pathname) {
   res.writeHead(200, {
     'Content-Type': contentType,
     'Cache-Control': 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'same-origin',
   });
   res.end(content);
 }

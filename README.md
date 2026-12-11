@@ -43,6 +43,28 @@ npm start
 
 Open `http://localhost:3456`.
 
+## Remote Access via Cloudflare Tunnel (Zero Open Ports)
+
+1. Point your domain's nameservers to Cloudflare (Free plan).
+2. In **Cloudflare Zero Trust** → *Networks* → *Tunnels* → **Create a tunnel** → **Cloudflared**.
+3. Copy the tunnel token and add a **Public Hostname** (e.g. `watch.yourdomain.com`) with:
+   - **Type:** `HTTP`
+   - **URL:** `plexqueue:3456`
+4. In `.env` on your server, set a strong `ADMIN_PIN`, optional `GUEST_PASSCODE`, and enable the tunnel:
+
+   ```env
+   COMPOSE_PROFILES=tunnel
+   CLOUDFLARE_TUNNEL_TOKEN=eyJhIjoi...
+   ```
+
+5. Start both containers:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+Auth endpoints automatically enforce rate limiting (respecting `CF-Connecting-IP`) and set `Secure` cookies over HTTPS.
+
 ## Finding Your API Keys & Plex Token
 
 - **Radarr API Key**: Radarr → *Settings* → *General* → *Security* → *API Key*
