@@ -90,6 +90,20 @@ export class Store {
         COMMIT;
       `);
     }
+
+    // Add release metadata columns cleanly for existing databases
+    const cols = new Set(
+      this.db.prepare('PRAGMA table_info(requests)').all().map((c) => c.name)
+    );
+    if (!cols.has('release_status')) {
+      this.db.exec("ALTER TABLE requests ADD COLUMN release_status TEXT DEFAULT ''");
+    }
+    if (!cols.has('release_date')) {
+      this.db.exec("ALTER TABLE requests ADD COLUMN release_date TEXT DEFAULT ''");
+    }
+    if (!cols.has('digital_release')) {
+      this.db.exec("ALTER TABLE requests ADD COLUMN digital_release TEXT DEFAULT ''");
+    }
   }
 
   ensureSessionSecret() {
@@ -250,6 +264,9 @@ export class Store {
       arrId: row.arr_id || null,
       votes: row.votes || 1,
       voters,
+      releaseStatus: row.release_status || '',
+      releaseDate: row.release_date || '',
+      digitalRelease: row.digital_release || '',
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -307,6 +324,9 @@ export class Store {
     seasons = 'all',
     requestedBy,
     note = '',
+    releaseStatus = '',
+    releaseDate = '',
+    digitalRelease = '',
   }) {
     const extId = String(externalId);
     const existingList = this.getRequestsByExternal(mediaType, extId);
@@ -338,13 +358,17 @@ export class Store {
           .prepare(
             `UPDATE requests
              SET status = 'pending', requested_by = ?, note = ?, admin_note = '',
-                 seasons_json = '"all"', votes = 1, voters_json = ?, updated_at = ?
+                 seasons_json = '"all"', votes = 1, voters_json = ?,
+                 release_status = ?, release_date = ?, digital_release = ?, updated_at = ?
              WHERE id = ?`
           )
           .run(
             cleanName,
             String(note || '').trim().slice(0, 300),
             JSON.stringify([cleanName]),
+            String(releaseStatus || ''),
+            String(releaseDate || ''),
+            String(digitalRelease || ''),
             now,
             denied.id
           );
@@ -389,8 +413,9 @@ export class Store {
       .prepare(
         `INSERT INTO requests (
            media_type, external_id, imdb_id, title, year, overview, poster_url,
-           seasons_json, requested_by, note, status, votes, voters_json, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 1, ?, ?, ?)`
+           seasons_json, requested_by, note, status, votes, voters_json,
+           release_status, release_date, digital_release, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 1, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         mediaType,
@@ -404,6 +429,9 @@ export class Store {
         cleanName,
         String(note || '').trim().slice(0, 300),
         JSON.stringify([cleanName]),
+        String(releaseStatus || ''),
+        String(releaseDate || ''),
+        String(digitalRelease || ''),
         now,
         now
       );
@@ -413,6 +441,22 @@ export class Store {
       created: true,
       upvoted: false,
     };
+  }
+
+  updateRequestReleaseInfo(id, { releaseStatus = '', releaseDate = '', digitalRelease = '' }) {
+    this.db
+      .prepare(
+        `UPDATE requests
+         SET release_status = ?, release_date = ?, digital_release = ?
+         WHERE id = ?`
+      )
+      .run(
+        String(releaseStatus || ''),
+        String(releaseDate || ''),
+        String(digitalRelease || ''),
+        Number(id)
+      );
+    return this.getRequestById(id);
   }
 
   upvoteRequest(id, voterName) {

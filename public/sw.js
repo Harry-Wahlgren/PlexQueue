@@ -1,4 +1,4 @@
-const CACHE_NAME = 'plexqueue-shell-v2';
+const CACHE_NAME = 'plexqueue-shell-v3';
 const SHELL_ASSETS = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {

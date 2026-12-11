@@ -261,6 +261,28 @@ function renderPosterEl(posterUrl, title) {
   return `<div class="poster-fallback">${esc(title)}</div>`;
 }
 
+function formatReleaseDate(dateStr) {
+  if (!dateStr) return '';
+  const match = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return '';
+  const d = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+}
+
+function renderReleaseBadge(item) {
+  if (!item || !item.releaseStatus || item.releaseStatus === 'released') return '';
+  if (item.releaseStatus === 'upcoming') {
+    const dt = formatReleaseDate(item.releaseDate);
+    return `<span class="badge badge-upcoming">${esc(dt ? `Unreleased · ${dt}` : 'Unreleased · TBA')}</span>`;
+  }
+  if (item.releaseStatus === 'in_cinemas') {
+    const dig = formatReleaseDate(item.digitalRelease);
+    return `<span class="badge badge-cinemas">${esc(dig ? `In Theaters · Digital ${dig}` : 'In Theaters')}</span>`;
+  }
+  return '';
+}
+
 function renderSearchResults(customEmptyMsg = null) {
   const grid = $('#search-results');
   const empty = $('#search-empty');
@@ -322,6 +344,9 @@ function renderSearchResults(customEmptyMsg = null) {
         metaParts.push(`${item.runtime}m`);
       }
 
+      const releaseBadge =
+        av.state !== 'on_plex' && av.state !== 'available' ? renderReleaseBadge(item) : '';
+
       return `
         <article class="media-card">
           <div class="poster-wrap">
@@ -334,6 +359,7 @@ function renderSearchResults(customEmptyMsg = null) {
           <div class="card-body">
             <h3 class="card-title" title="${esc(item.title)}">${esc(item.title)}</h3>
             <div class="card-meta">${esc(metaParts.join(' • '))}</div>
+            ${releaseBadge ? `<div class="card-release-row">${releaseBadge}</div>` : ''}
             ${item.overview ? `<p class="card-overview">${esc(item.overview)}</p>` : ''}
             <div class="card-footer">${footerHtml}</div>
           </div>
@@ -394,6 +420,23 @@ function openRequestModal(item) {
     poster.classList.remove('hidden');
   } else {
     poster.classList.add('hidden');
+  }
+
+  const releaseNotice = $('#req-release-notice');
+  if (item.releaseStatus === 'upcoming') {
+    const dt = formatReleaseDate(item.releaseDate);
+    releaseNotice.textContent = dt
+      ? `Heads up: not released yet (expected ${dt}). You can still request it now and it'll be added once available.`
+      : `Heads up: this title hasn't been released yet (date TBA). You can still request it now.`;
+    releaseNotice.classList.remove('hidden');
+  } else if (item.releaseStatus === 'in_cinemas') {
+    const dig = formatReleaseDate(item.digitalRelease);
+    releaseNotice.textContent = dig
+      ? `Currently in theaters — expected on digital around ${dig}. You can still request it now.`
+      : `Currently in theaters (not out digitally yet). You can still request it and it'll grab once available.`;
+    releaseNotice.classList.remove('hidden');
+  } else {
+    releaseNotice.classList.add('hidden');
   }
 
   // TV seasons picker (show whenever there are multiple seasons OR any existing season statuses)
@@ -830,6 +873,8 @@ function renderRequests() {
           ? `<button class="upvote-btn" data-action="upvote-req" data-id="${r.id}" title="${esc(r.voters.join(', '))}">▲ ${r.votes}</button>`
           : `<span class="muted-text" title="${esc(r.voters.join(', '))}">▲ ${r.votes}</span>`;
 
+      const releaseBadge = r.status !== 'available' ? renderReleaseBadge(r) : '';
+
       return `
         <article class="request-row">
           ${thumb}
@@ -838,6 +883,7 @@ function renderRequests() {
               <h3 class="request-title">${esc(r.title)}${r.year ? ` <span class="muted-text">(${r.year})</span>` : ''}</h3>
               <span class="badge badge-neutral">${r.mediaType === 'tv' ? 'TV' : 'MOVIE'}</span>
               ${statusBadge || ''}
+              ${releaseBadge}
             </div>
             <p class="request-meta">
               Requested by <strong>${esc(r.requestedBy)}</strong>${esc(seasonsLabel)} • ${esc(timeAgo(r.createdAt))}
@@ -1473,6 +1519,9 @@ function initEvents() {
           seasons,
           requestedBy: name,
           note,
+          releaseStatus: item.releaseStatus || '',
+          releaseDate: item.releaseDate || '',
+          digitalRelease: item.digitalRelease || '',
         },
       });
       closeAllModals();

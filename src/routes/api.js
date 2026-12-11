@@ -368,6 +368,9 @@ export async function handleApiRequest(req, res, urlObj, store) {
       seasons: body.seasons ?? 'all',
       requestedBy,
       note: body.note || '',
+      releaseStatus: body.releaseStatus || '',
+      releaseDate: body.releaseDate || '',
+      digitalRelease: body.digitalRelease || '',
     });
 
     // If auto-approve is enabled and this is a brand-new pending request, dispatch immediately

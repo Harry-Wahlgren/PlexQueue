@@ -13,7 +13,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/styles.css?v=6" />
+  <link rel="stylesheet" href="/styles.css?v=7" />
 </head>
 <body>
   <!-- Guest Passcode Gate (shown only when passcode is enabled and not unlocked) -->
@@ -409,6 +409,8 @@
         </div>
       </div>
 
+      <div id="req-release-notice" class="alert alert-release hidden"></div>
+
       <form id="request-submit-form" class="stack-md">
         <div id="req-seasons-block" class="hidden">
           <span class="field-label">Seasons</span>
@@ -533,6 +535,6 @@
   <!-- Toast Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="/app.js?v=6"></script>
+  <script type="module" src="/app.js?v=7"></script>
 </body>
 </html>

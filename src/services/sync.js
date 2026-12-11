@@ -1,5 +1,11 @@
 import { getPlexLibrary, buildPlexIndex, invalidatePlexCache } from './plex.js';
-import { getRadarrLibrary, getRadarrQueue, searchRadarr, invalidateRadarrCache } from './radarr.js';
+import {
+  getRadarrLibrary,
+  getRadarrQueue,
+  lookupRadarrMovieByTmdb,
+  searchRadarr,
+  invalidateRadarrCache,
+} from './radarr.js';
 import { getSonarrLibrary, getSonarrQueue, searchSonarr, invalidateSonarrCache } from './sonarr.js';
 import { searchDemo, getDemoPlexLibrary, getDemoDownloads } from './demo.js';
 
@@ -581,12 +587,30 @@ export async function syncRequestsWithMedia(store) {
           arrId: arrEntry?.arrId ?? req.arrId,
         });
         updatedCount++;
-      } else if (arrEntry && req.status === 'pending') {
-        store.updateRequestStatus(req.id, {
-          status: 'approved',
-          arrId: arrEntry.arrId,
-        });
-        updatedCount++;
+      } else {
+        if (arrEntry && req.status === 'pending') {
+          store.updateRequestStatus(req.id, {
+            status: 'approved',
+            arrId: arrEntry.arrId,
+          });
+          updatedCount++;
+        }
+        // Backfill or refresh release status (upcoming / in_cinemas / released) via Radarr
+        if (
+          settings.radarrUrl &&
+          settings.radarrApiKey &&
+          (!req.releaseStatus || req.releaseStatus !== 'released')
+        ) {
+          const info = await lookupRadarrMovieByTmdb(settings, req.externalId).catch(() => null);
+          if (
+            info &&
+            (info.releaseStatus !== req.releaseStatus ||
+              info.releaseDate !== req.releaseDate ||
+              info.digitalRelease !== req.digitalRelease)
+          ) {
+            store.updateRequestReleaseInfo(req.id, info);
+          }
+        }
       }
       continue;
     }

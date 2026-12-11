@@ -454,6 +454,30 @@ button, a, input, select {
   color: #fef2f2;
 }
 
+.badge-upcoming {
+  background: rgba(126, 34, 206, 0.92);
+  color: #f3e8ff;
+}
+
+.badge-cinemas {
+  background: rgba(67, 56, 202, 0.92);
+  color: #e0e7ff;
+}
+
+.card-release-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.alert-release {
+  background: rgba(147, 51, 234, 0.14);
+  color: #e9d5ff;
+  border: 1px solid rgba(168, 85, 247, 0.35);
+  margin-bottom: 14px;
+}
+
 .card-body {
   display: flex;
   flex-direction: column;

@@ -867,3 +867,143 @@ test('Cloudflare HTTPS cookies, security headers, and auth rate limiting', async
     await app.close();
   }
 });
+
+test('movie release status detection (upcoming, in_cinemas, released) and sync backfill', async () => {
+  invalidateAllCaches();
+
+  const futureDate = new Date(Date.now() + 90 * 86400000).toISOString();
+  const pastDate = new Date(Date.now() - 10 * 86400000).toISOString();
+  const oldDate = new Date(Date.now() - 400 * 86400000).toISOString();
+
+  const mockRadarr = await startMockServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (url.pathname === '/api/v3/movie/lookup') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(
+        JSON.stringify([
+          {
+            tmdbId: 900001,
+            title: 'Hexed',
+            year: 2027,
+            status: 'announced',
+            inCinemas: futureDate,
+          },
+          {
+            tmdbId: 900002,
+            title: 'Theater Hit',
+            year: 2026,
+            status: 'inCinemas',
+            inCinemas: pastDate,
+            digitalRelease: futureDate,
+          },
+          {
+            tmdbId: 900003,
+            title: 'Classic Out Now',
+            year: 2024,
+            status: 'released',
+            digitalRelease: oldDate,
+          },
+        ])
+      );
+    }
+    if (url.pathname === '/api/v3/movie/lookup/tmdb') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(
+        JSON.stringify({
+          tmdbId: 900001,
+          title: 'Hexed',
+          year: 2027,
+          status: 'announced',
+          inCinemas: futureDate,
+        })
+      );
+    }
+    if (url.pathname === '/api/v3/movie') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end('[]');
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  const app = createApp({
+    port: 0,
+    host: '127.0.0.1',
+    dataDir: ':memory:',
+    dbPath: ':memory:',
+    sessionSecret: 'test-secret-5',
+    demoMode: false,
+    defaults: {
+      appTitle: 'TestPlex',
+      adminPin: '1234',
+      guestPasscode: '',
+      autoApprove: false,
+      plexUrl: '',
+      plexToken: '',
+      radarrUrl: mockRadarr.url,
+      radarrApiKey: 'rkey',
+      radarrRootFolder: '',
+      radarrQualityProfileId: null,
+      sonarrUrl: '',
+      sonarrApiKey: '',
+      sonarrRootFolder: '',
+      sonarrQualityProfileId: null,
+    },
+  });
+
+  const addr = await app.listen(0, '127.0.0.1');
+  const base = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    // 1. Search classifies all three release states accurately
+    const searchData = await (await fetch(`${base}/api/search?q=hexed&type=movie`)).json();
+    const hexed = searchData.results.find((m) => m.title === 'Hexed');
+    const theater = searchData.results.find((m) => m.title === 'Theater Hit');
+    const released = searchData.results.find((m) => m.title === 'Classic Out Now');
+
+    assert.equal(hexed.releaseStatus, 'upcoming');
+    assert.equal(hexed.releaseDate, futureDate.slice(0, 10));
+    assert.equal(theater.releaseStatus, 'in_cinemas');
+    assert.equal(theater.digitalRelease, futureDate.slice(0, 10));
+    assert.equal(released.releaseStatus, 'released');
+
+    // 2. Simulate an older request submitted BEFORE this feature (no releaseStatus yet)
+    const reqRes = await fetch(`${base}/api/requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mediaType: 'movie',
+        externalId: '900001',
+        title: 'Hexed',
+        year: 2027,
+        requestedBy: 'Friend',
+      }),
+    });
+    assert.equal(reqRes.status, 201);
+    const created = (await reqRes.json()).request;
+    assert.equal(created.releaseStatus, '');
+
+    // 3. Admin Sync backfills releaseStatus & releaseDate from Radarr!
+    const login = await fetch(`${base}/api/auth/admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: '1234' }),
+    });
+    const adminCookie = extractCookies(login);
+
+    const syncRes = await fetch(`${base}/api/admin/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: '{}',
+    });
+    assert.equal(syncRes.status, 200);
+
+    const afterList = await (await fetch(`${base}/api/requests`)).json();
+    const updatedHexed = afterList.requests.find((r) => r.externalId === '900001');
+    assert.equal(updatedHexed.releaseStatus, 'upcoming');
+    assert.equal(updatedHexed.releaseDate, futureDate.slice(0, 10));
+  } finally {
+    await app.close();
+    await mockRadarr.close();
+  }
+});

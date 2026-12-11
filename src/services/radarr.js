@@ -118,6 +118,86 @@ export async function getRadarrLibrary(settings, { forceRefresh = false } = {}) 
   return items;
 }
 
+export function classifyMovieRelease(m) {
+  const now = Date.now();
+  const status = String(m.status || '').toLowerCase();
+  const inCinemas = m.inCinemas || '';
+  const digitalRelease = m.digitalRelease || '';
+  const physicalRelease = m.physicalRelease || '';
+
+  const parseMs = (iso) => {
+    if (!iso) return null;
+    const ms = Date.parse(iso);
+    return Number.isFinite(ms) ? ms : null;
+  };
+
+  const cinMs = parseMs(inCinemas);
+  const digMs = parseMs(digitalRelease);
+  const phyMs = parseMs(physicalRelease);
+
+  const hasDigitalOrPhysicalReleased =
+    (digMs !== null && digMs <= now) || (phyMs !== null && phyMs <= now);
+  const hasFutureDigitalOrPhysical =
+    (digMs !== null && digMs > now) || (phyMs !== null && phyMs > now);
+  const hasCinemasPassed = cinMs !== null && cinMs <= now;
+  const hasFutureCinemas = cinMs !== null && cinMs > now;
+
+  let releaseStatus = 'released';
+  if (hasDigitalOrPhysicalReleased) {
+    releaseStatus = 'released';
+  } else if (status === 'tba' || status === 'announced') {
+    releaseStatus = 'upcoming';
+  } else if (status === 'incinemas') {
+    releaseStatus = hasFutureCinemas ? 'upcoming' : 'in_cinemas';
+  } else if (
+    hasCinemasPassed &&
+    (hasFutureDigitalOrPhysical || (digMs === null && phyMs === null && status !== 'released'))
+  ) {
+    releaseStatus = 'in_cinemas';
+  } else if (hasFutureCinemas || hasFutureDigitalOrPhysical) {
+    releaseStatus = 'upcoming';
+  } else if (status === 'released') {
+    releaseStatus = 'released';
+  } else if (m.year && Number(m.year) > new Date().getFullYear()) {
+    releaseStatus = 'upcoming';
+  }
+
+  let releaseDate = '';
+  if (releaseStatus === 'in_cinemas') {
+    releaseDate = digitalRelease || physicalRelease || inCinemas || '';
+  } else if (releaseStatus === 'upcoming') {
+    releaseDate = inCinemas || digitalRelease || physicalRelease || '';
+  } else {
+    releaseDate = digitalRelease || physicalRelease || inCinemas || '';
+  }
+
+  return {
+    releaseStatus,
+    releaseDate: releaseDate ? String(releaseDate).slice(0, 10) : '',
+    digitalRelease: digitalRelease ? String(digitalRelease).slice(0, 10) : '',
+    inCinemas: inCinemas ? String(inCinemas).slice(0, 10) : '',
+  };
+}
+
+export async function lookupRadarrMovieByTmdb(settings, tmdbId) {
+  const { radarrUrl, radarrApiKey } = settings;
+  if (!radarrUrl || !radarrApiKey || !tmdbId) return null;
+  const res = await fetch(
+    `${radarrUrl}/api/v3/movie/lookup/tmdb?tmdbId=${encodeURIComponent(tmdbId)}`,
+    {
+      headers: radarrHeaders(radarrApiKey),
+      signal: AbortSignal.timeout(10000),
+    }
+  );
+  if (!res.ok) return null;
+  const m = await res.json();
+  return {
+    ...classifyMovieRelease(m),
+    title: m.title || '',
+    year: m.year || null,
+  };
+}
+
 export async function searchRadarr(settings, term) {
   const { radarrUrl, radarrApiKey } = settings;
   if (!radarrUrl || !radarrApiKey) return [];
@@ -144,6 +224,7 @@ export async function searchRadarr(settings, term) {
     runtime: m.runtime || null,
     rating: m.ratings?.tmdb?.value || m.ratings?.imdb?.value || null,
     genres: Array.isArray(m.genres) ? m.genres.slice(0, 3) : [],
+    ...classifyMovieRelease(m),
     inArr: Boolean(m.id),
     arrId: m.id || null,
     arrHasFile: Boolean(m.hasFile),

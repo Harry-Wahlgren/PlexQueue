@@ -151,6 +151,19 @@ export async function getSonarrLibrary(settings, { forceRefresh = false } = {}) 
   return items;
 }
 
+function classifySeriesRelease(s) {
+  const status = String(s.status || '').toLowerCase();
+  const firstAired = s.firstAired ? String(s.firstAired).slice(0, 10) : '';
+  const airedMs = firstAired ? Date.parse(firstAired) : null;
+  const isFuture = airedMs !== null && Number.isFinite(airedMs) && airedMs > Date.now();
+  const releaseStatus = status === 'upcoming' || isFuture ? 'upcoming' : 'released';
+  return {
+    releaseStatus,
+    releaseDate: firstAired,
+    digitalRelease: '',
+  };
+}
+
 export async function searchSonarr(settings, term) {
   const { sonarrUrl, sonarrApiKey } = settings;
   if (!sonarrUrl || !sonarrApiKey) return [];
@@ -181,6 +194,7 @@ export async function searchSonarr(settings, term) {
       network: s.network || '',
       rating: s.ratings?.value || null,
       genres: Array.isArray(s.genres) ? s.genres.slice(0, 3) : [],
+      ...classifySeriesRelease(s),
       seasons,
       seasonDetails,
       seasonCount: seasons.length,
