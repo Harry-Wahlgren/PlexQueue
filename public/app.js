@@ -139,7 +139,7 @@ async function loadBootstrap() {
   // Pending badge
   const pendingBadge = $('#pending-count-badge');
   if (data.counts.pending > 0) {
-    pendingBadge.textContent = data.counts.pending;
+    pendingBadge.textContent = data.counts.pending > 99 ? '99+' : String(data.counts.pending);
     pendingBadge.classList.remove('hidden');
   } else {
     pendingBadge.classList.add('hidden');
@@ -934,7 +934,7 @@ async function loadDownloads({ silent = false } = {}) {
 
     const badge = $('#downloads-count-badge');
     if (state.downloads.length > 0) {
-      badge.textContent = state.downloads.length;
+      badge.textContent = state.downloads.length > 99 ? '99+' : String(state.downloads.length);
       badge.classList.remove('hidden');
     } else {
       badge.classList.add('hidden');

@@ -25,11 +25,17 @@
   box-sizing: border-box;
 }
 
+html {
+  color-scheme: dark;
+  background-color: var(--bg);
+}
+
 html, body {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  background: radial-gradient(circle at 20% 0%, #191d2b 0%, var(--bg) 52%);
+  background-color: var(--bg);
+  background-image: radial-gradient(circle at 20% 0%, #191d2b 0%, var(--bg) 52%);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -56,14 +62,12 @@ button, a, input, select {
   padding: 0 20px;
 }
 
-/* Top Navigation */
+/* Top Navigation (no backdrop-filter so iOS never bleeds white or traps fixed mobile nav) */
 .topbar {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(13, 15, 20, 0.88);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: #0f1219;
   border-bottom: 1px solid var(--border);
   padding-top: env(safe-area-inset-top);
 }
@@ -1475,9 +1479,7 @@ button, a, input, select {
     border-radius: 0;
     border: none;
     border-top: 1px solid var(--border-strong);
-    background: rgba(15, 18, 25, 0.94);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    background: #0f1219;
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
     gap: 2px;
     justify-content: space-around;
@@ -1489,8 +1491,8 @@ button, a, input, select {
     justify-content: center;
     align-items: center;
     gap: 3px;
-    min-height: 48px;
-    padding: 5px 4px;
+    min-height: 50px;
+    padding: 6px 4px 4px;
     border-radius: 10px;
     font-size: 0.68rem;
     font-weight: 600;
@@ -1507,15 +1509,35 @@ button, a, input, select {
     height: 21px;
   }
 
+  /* Hide large total library count on the compact mobile bottom bar (shown in Plex tab header instead) */
+  #library-count-badge {
+    display: none !important;
+  }
+
+  /* High-contrast iOS-style notification badge anchored cleanly outside the icon */
   .tab-badge {
     position: absolute;
-    top: 3px;
-    right: calc(50% - 22px);
-    font-size: 0.65rem;
-    padding: 1px 5px;
-    min-width: 16px;
-    text-align: center;
-    line-height: 1.25;
+    top: 1px;
+    left: calc(50% + 7px);
+    right: auto;
+    background: var(--accent);
+    color: #14110a;
+    border: 2px solid #0f1219;
+    font-size: 0.64rem;
+    font-weight: 800;
+    padding: 0 5px;
+    min-width: 18px;
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    pointer-events: none;
+  }
+
+  .tab-badge.tab-badge-blue {
+    background: #38bdf8;
+    color: #06141f;
   }
 
   /* Give main content room above the fixed bottom tab bar */
